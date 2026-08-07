@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Verify — ETS</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="topbar"></div>
+  <main class="shell" style="padding:1.5rem 0;max-width:440px">
+    <h1 class="display" data-content="auth.verifyTitle">Confirm your email</h1>
+    <p style="color:#4b5563" data-content="auth.verifyHelp"></p>
+    <p id="msg" class="msg" hidden></p>
+    <div id="email-preview" hidden></div>
+    <form id="form" style="display:grid;gap:0.65rem;margin-top:1rem">
+      <input class="input" name="email" type="email" placeholder="Email" required />
+      <input class="input" name="otp" maxlength="6" inputmode="numeric" placeholder="6-digit code" style="letter-spacing:0.3em;text-align:center;font-size:1.25rem;font-weight:700" />
+      <button class="btn btn-lime" type="submit">Verify & continue</button>
+    </form>
+    <button id="resend" class="btn btn-line" style="width:100%;margin-top:0.65rem" type="button">Send code again</button>
+  </main>
+  <nav id="dock" class="dock"></nav>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/cart.js"></script>
+  <script src="/js/content.js"></script>
+  <script src="/js/emailPreview.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    initNav('auth'); loadSiteContent();
+    const params = new URLSearchParams(location.search);
+    const form = document.getElementById('form');
+    if (params.get('email')) form.email.value = params.get('email');
+    showEmailPreview('email-preview', { demoOtp: sessionStorage.getItem('ets_otp'), emailPreviewUrl: sessionStorage.getItem('ets_preview') });
+    if (sessionStorage.getItem('ets_otp')) form.otp.value = sessionStorage.getItem('ets_otp');
+    const show = (t, ok) => { const el = document.getElementById('msg'); el.hidden = false; el.className = `msg ${ok ? 'ok' : 'err'}`; el.textContent = t; };
+
+    (async () => {
+      if (params.get('token') && params.get('email')) {
+        try {
+          const data = await API.post('/auth/verify', { email: params.get('email'), token: params.get('token') });
+          Auth.setSession(data.token, data.user);
+          location.href = '/pages/tickets.html';
+        } catch (e) { show(e.message, false); }
+      }
+    })();
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const data = await API.post('/auth/verify', { email: form.email.value.trim(), otp: form.otp.value.trim() });
+        Auth.setSession(data.token, data.user);
+        location.href = '/pages/tickets.html';
+      } catch (err) { show(err.message, false); }
+    };
+    document.getElementById('resend').onclick = async () => {
+      const data = await API.post('/auth/resend-verification', { email: form.email.value.trim() });
+      show(data.message, true);
+      showEmailPreview('email-preview', data);
+      if (data.demoOtp) form.otp.value = data.demoOtp;
+    };
+  </script>
+</body>
+</html>

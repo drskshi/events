@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Seats — Events Ticketing System</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="topbar"></div>
+  <main class="shell" style="padding:1.5rem 0 2rem">
+    <p class="kicker" style="color:#4d7c0f">Inventory</p>
+    <h1 class="display" style="margin:0.4rem 0">Choose a seat type</h1>
+    <p id="banner" style="color:#4b5563">Loading stock…</p>
+    <div id="list" style="display:grid;gap:0.85rem;margin-top:1.25rem"></div>
+    <p id="err" class="msg err" hidden></p>
+  </main>
+  <nav id="dock" class="dock"></nav>
+
+  <div id="modal" class="modal-bg" hidden>
+    <div class="modal">
+      <h2 id="m-title" class="display" style="margin:0">Add attendees</h2>
+      <p id="m-help" style="color:#4b5563;margin:0.5rem 0 1rem"></p>
+      <form id="m-form" style="display:grid;gap:0.75rem"></form>
+      <div style="display:flex;gap:0.5rem;margin-top:1rem">
+        <button form="m-form" class="btn btn-lime" style="flex:1" type="submit">Add to bag</button>
+        <button id="m-close" class="btn btn-line" style="flex:1" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/cart.js"></script>
+  <script src="/js/content.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    initNav('tickets'); loadSiteContent();
+    let selected = null;
+    const money = (n) => `£${Number(n).toFixed(2)}`;
+
+    function openModal(t) {
+      selected = t;
+      document.getElementById('modal').hidden = false;
+      document.getElementById('m-title').textContent = t.name;
+      document.getElementById('m-help').textContent = t.code === 'GROUP_STANDARD'
+        ? `Flat ${money(t.price)} for 1–${t.maxAttendees} people.`
+        : 'Enter the adult attending on this pass.';
+      const form = document.getElementById('m-form');
+      const nDefault = t.code === 'GROUP_STANDARD' ? 2 : 1;
+      form.innerHTML = t.code === 'GROUP_STANDARD'
+        ? `<label>People (1–${t.maxAttendees})<input id="gc" class="input" type="number" min="1" max="${t.maxAttendees}" value="${nDefault}" /></label><div id="fields"></div>`
+        : `<div id="fields"></div>`;
+      const render = (n) => {
+        document.getElementById('fields').innerHTML = Array.from({ length: n }, (_, i) => `
+          <fieldset style="border:1px solid var(--line);border-radius:0.9rem;padding:0.75rem">
+            <legend>Person ${i + 1}</legend>
+            <input class="input" name="fn_${i}" placeholder="First name" required style="margin-top:0.35rem" />
+            <input class="input" name="ln_${i}" placeholder="Last name" required style="margin-top:0.35rem" />
+            <label style="display:block;margin-top:0.35rem;font-size:0.85rem">DOB<input class="input" type="date" name="dob_${i}" required /></label>
+          </fieldset>`).join('');
+      };
+      if (t.code === 'GROUP_STANDARD') {
+        const gc = document.getElementById('gc');
+        render(Number(gc.value));
+        gc.onchange = () => render(Math.min(t.maxAttendees, Math.max(1, Number(gc.value) || 1)));
+      } else render(1);
+    }
+
+    document.getElementById('m-close').onclick = () => { document.getElementById('modal').hidden = true; };
+    document.getElementById('m-form').onsubmit = (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const n = selected.code === 'GROUP_STANDARD' ? Number(document.getElementById('gc').value) : 1;
+      const attendees = [];
+      for (let i = 0; i < n; i++) attendees.push({ firstName: form[`fn_${i}`].value.trim(), lastName: form[`ln_${i}`].value.trim(), dateOfBirth: form[`dob_${i}`].value });
+      Cart.add({ ticketTypeCode: selected.code, name: selected.name, price: selected.price, attendees });
+      location.href = '/pages/cart.html';
+    };
+
+    API.get('/ticket-types').then((data) => {
+      const banner = document.getElementById('banner');
+      banner.textContent = data.discountPercent > 0
+        ? `Your verified discount: ${data.discountPercent}% at checkout.`
+        : (window.SiteContent?.discountsBanner?.guestHint || 'Sign in for discounts.');
+
+      document.getElementById('list').innerHTML = data.ticketTypes.map((t) => {
+        const hasDiscount = data.discountPercent > 0 && t.discountedPrice != null && t.discountedPrice < t.price;
+        const showPrice = hasDiscount ? t.discountedPrice : t.price;
+        const pounds = Math.floor(Number(showPrice));
+        const lowStock = t.remainingStock > 0 && t.remainingStock < 50;
+        const tagClass = [
+          'price-tag',
+          t.code === 'VIP' ? 'is-vip' : '',
+          lowStock ? 'is-low' : '',
+        ].filter(Boolean).join(' ');
+
+        return `
+        <article class="ticket-row fade">
+          <div class="${tagClass}" aria-label="Price ${money(showPrice)}">
+            <span class="price-tag__currency">GBP</span>
+            <span class="price-tag__amount">£${pounds}</span>
+            ${hasDiscount ? `<span class="price-tag__was">${money(t.price)}</span>
+            <span class="price-tag__save">Save ${data.discountPercent}%</span>` : ''}
+            <span class="price-tag__stock">
+              ${t.remainingStock < 1
+                ? '<strong>Sold out</strong>'
+                : lowStock
+                  ? `<strong>Only ${t.remainingStock}</strong> left`
+                  : `<strong>${t.remainingStock}</strong> available`}
+            </span>
+          </div>
+          <div>
+            <h2 class="display" style="margin:0;font-size:1.25rem">${t.name}</h2>
+            <p style="margin:0.35rem 0;color:#4b5563;font-size:0.92rem">${t.description}</p>
+            <span class="chip">${t.isRefundable ? 'Refundable' : 'No refund'}</span>
+            <span class="chip" style="margin-left:0.25rem">${t.isAmendable ? 'Upgradeable' : 'Fixed'}</span>
+          </div>
+          <button class="btn btn-ink" data-code="${t.code}" ${t.remainingStock < 1 ? 'disabled' : ''}>${t.remainingStock < 1 ? 'Sold out' : 'Select'}</button>
+        </article>`;
+      }).join('');
+
+      document.querySelectorAll('[data-code]').forEach((btn) => {
+        btn.onclick = () => openModal(data.ticketTypes.find((x) => x.code === btn.dataset.code));
+      });
+    }).catch((e) => {
+      const err = document.getElementById('err');
+      err.hidden = false; err.textContent = e.message;
+    });
+  </script>
+</body>
+</html>

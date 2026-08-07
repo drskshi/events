@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Payment — ETS</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="topbar"></div>
+  <main class="shell" style="padding:1.5rem 0;max-width:420px">
+    <h1 class="display">Simulated card pay</h1>
+    <p class="msg info">Demo only — do not enter a real card. Nothing is charged.</p>
+    <p style="font-weight:800;font-size:1.2rem">Due: <span id="amt">£0.00</span></p>
+    <form id="form" style="display:grid;gap:0.65rem;margin-top:1rem">
+      <input class="input" name="cardHolder" placeholder="Name on card" required />
+      <input class="input" value="4242 4242 4242 4242" placeholder="Card number" required />
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.65rem">
+        <input class="input" value="12/28" placeholder="MM/YY" />
+        <input class="input" value="123" placeholder="CVC" />
+      </div>
+      <label style="display:flex;gap:0.5rem;align-items:center"><input type="checkbox" id="fail" /> Simulate failure</label>
+      <button class="btn btn-lime" type="submit">Pay now</button>
+    </form>
+    <p id="err" class="msg err" hidden></p>
+  </main>
+  <nav id="dock" class="dock"></nav>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/cart.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    initNav('cart');
+    if (!Auth.requireAuth()) throw 0;
+    const id = sessionStorage.getItem('ets_order');
+    if (!id) location.href = '/pages/cart.html';
+    amt.textContent = `£${Number(sessionStorage.getItem('ets_total') || 0).toFixed(2)}`;
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      err.hidden = true;
+      try {
+        const data = await API.post(`/orders/${id}/pay`, { cardHolder: e.target.cardHolder.value, simulateFail: fail.checked });
+        Cart.clear();
+        sessionStorage.setItem('ets_confirm', JSON.stringify(data));
+        sessionStorage.removeItem('ets_order');
+        location.href = '/pages/confirmation.html';
+      } catch (ex) { err.hidden = false; err.textContent = ex.message; }
+    };
+  </script>
+</body>
+</html>

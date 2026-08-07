@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Checkout — ETS</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="topbar"></div>
+  <main class="shell" style="padding:1.5rem 0;max-width:520px">
+    <h1 class="display">Checkout</h1>
+    <section class="panel" style="margin-top:1rem;display:grid;gap:0.65rem">
+      <strong>Contact</strong>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.65rem">
+        <input id="firstName" class="input" placeholder="First name" />
+        <input id="lastName" class="input" placeholder="Last name" />
+      </div>
+      <input id="email" class="input" type="email" placeholder="Email" />
+      <input id="phone" class="input" type="tel" placeholder="Phone (optional)" />
+      <p id="note" style="margin:0;font-size:0.85rem;color:#6b7280"></p>
+    </section>
+    <div id="summary" style="margin-top:1rem;display:grid;gap:0.65rem"></div>
+    <p id="err" class="msg err" hidden></p>
+    <button id="go" class="btn btn-lime" style="width:100%;margin-top:1rem" type="button">Continue to payment</button>
+  </main>
+  <nav id="dock" class="dock"></nav>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/cart.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    initNav('cart');
+    if (!Auth.requireAuth()) throw 0;
+    const items = Cart.get();
+    if (!items.length) location.href = '/pages/cart.html';
+    const u = Auth.getUser();
+    firstName.value = u.firstName || ''; lastName.value = u.lastName || '';
+    email.value = u.email || ''; phone.value = u.phone || '';
+    if (!u.isGuest) { email.readOnly = true; note.textContent = 'Logged-in: details from your ETS account. Phone optional.'; }
+    else note.textContent = 'Guest: email required. Phone optional.';
+    const sub = items.reduce((s, i) => s + i.price, 0);
+    summary.innerHTML = items.map((i) => `<div class="panel"><strong>${i.name}</strong><div style="color:#4b5563">${i.attendees.map((a)=>a.firstName+' '+a.lastName).join(', ')}</div><div style="font-weight:800">£${i.price.toFixed(2)}</div></div>`).join('')
+      + `<div class="panel" style="background:var(--ink);color:var(--lime);display:flex;justify-content:space-between;font-weight:800"><span>Subtotal</span><span>£${sub.toFixed(2)}</span></div>`;
+    go.onclick = async () => {
+      err.hidden = true;
+      try {
+        const data = await API.post('/orders', { items: items.map((i) => ({ ticketTypeCode: i.ticketTypeCode, attendees: i.attendees })) });
+        sessionStorage.setItem('ets_order', data.order._id);
+        sessionStorage.setItem('ets_total', String(data.order.totalPaid));
+        location.href = '/pages/payment.html';
+      } catch (e) { err.hidden = false; err.textContent = e.message; }
+    };
+  </script>
+</body>
+</html>

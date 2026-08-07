@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Confirmed — ETS</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="topbar"></div>
+  <main class="shell" style="padding:1.5rem 0;max-width:640px">
+    <h1 class="display" style="color:#0f766e">You’re booked</h1>
+    <p style="color:#4b5563">Passes generated. Use the email preview if SMTP inbox is not configured.</p>
+    <div id="email-preview" hidden style="margin-top:1rem"></div>
+    <div id="tickets" style="display:grid;gap:0.85rem;margin-top:1rem"></div>
+    <a href="/pages/dashboard.html" class="btn btn-ink" style="margin-top:1rem">My passes</a>
+  </main>
+  <nav id="dock" class="dock"></nav>
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/cart.js"></script>
+  <script src="/js/emailPreview.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    initNav('dashboard');
+    const raw = sessionStorage.getItem('ets_confirm');
+    if (!raw) {
+      tickets.innerHTML = '<p>No confirmation data.</p>';
+    } else {
+      const data = JSON.parse(raw);
+      showEmailPreview('email-preview', data);
+      tickets.innerHTML = (data.tickets || []).map((t) => `
+        <article class="panel" style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-start">
+          <img src="${t.qrDataUrl}" width="140" height="140" alt="QR" style="border-radius:0.75rem;border:1px solid var(--line)" />
+          <div>
+            <div style="font-family:monospace;font-weight:800">${t.ticketNumber}</div>
+            <div>${t.ticketTypeCode}</div>
+            <div style="color:#4b5563">${t.attendees.map((a)=>a.firstName+' '+a.lastName).join(', ')}</div>
+            <div style="font-weight:800;margin-top:0.35rem">£${Number(t.amountPaid).toFixed(2)}</div>
+            <a class="btn btn-line" style="margin-top:0.5rem" download="${t.ticketNumber}.png" href="${t.qrDataUrl}">Download QR</a>
+          </div>
+        </article>`).join('');
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Events Ticketing System</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="topbar"></div>
+  <header class="hero fade">
+    <div class="shell">
+      <p class="kicker" data-content="homepage.eyebrow">Live events · London</p>
+      <h1 data-content="homepage.headline">Events Ticketing System</h1>
+      <p data-content="homepage.subhead">Dua Lipa at The O2 — 30 Nov 2026.</p>
+      <div class="actions">
+        <a class="btn btn-lime" href="/pages/tickets.html" data-content="homepage.ctaPrimary">Browse seats</a>
+        <a class="btn btn-ghost" href="/pages/auth.html" data-content="homepage.ctaSecondary">Create account</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell" style="padding:2rem 0">
+    <h2 class="display" data-content="homepage.detailsTitle">Tonight’s essentials</h2>
+    <p style="color:#4b5563;max-width:40rem" data-content="homepage.detailsIntro"></p>
+    <div class="grid-3" style="margin-top:1.25rem">
+      <article class="panel fade"><strong>When</strong><p data-content="event.dateLabel" style="margin:0.4rem 0 0;color:#4b5563"></p></article>
+      <article class="panel fade"><strong>Where</strong><p style="margin:0.4rem 0 0;color:#4b5563"><span data-content="event.venue"></span>, <span data-content="event.city"></span></p></article>
+      <article class="panel fade"><strong>Discounts</strong><p data-content="discountsBanner.registeredHint" style="margin:0.4rem 0 0;color:#4b5563"></p></article>
+    </div>
+    <section class="panel" style="margin-top:1.5rem">
+      <h3 class="display" data-content="homepage.goodToKnowTitle">Booking rules</h3>
+      <ul data-content-list="homepage.goodToKnow" style="margin:0.75rem 0 0;padding-left:1.2rem;color:#374151;line-height:1.6"></ul>
+    </section>
+  </main>
+  <p class="footer-note">Events Ticketing System · Simulated payments · Dedicated SMTP env</p>
+  <nav id="dock" class="dock" aria-label="Mobile navigation"></nav>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/cart.js"></script>
+  <script src="/js/content.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>initNav('home'); loadSiteContent();</script>
+</body>
+</html>

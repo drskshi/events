@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Admin — ETS</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="topbar"></div>
+  <main class="shell" style="padding:1.5rem 0 3rem">
+    <h1 class="display">ETS control room</h1>
+    <p style="color:#4b5563">Stats, QR lookup, catalogue edits, users — forest/lime UI (not the rose O2 theme).</p>
+    <p id="msg" class="msg" hidden></p>
+
+    <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin:1rem 0">
+      <button class="btn btn-ink tab" data-p="stats" type="button">Stats</button>
+      <button class="btn btn-line tab" data-p="types" type="button">Seat types</button>
+      <button class="btn btn-line tab" data-p="tickets" type="button">Passes</button>
+      <button class="btn btn-line tab" data-p="users" type="button">Users</button>
+      <button class="btn btn-line tab" data-p="data" type="button">Database</button>
+    </div>
+
+    <section id="p-stats">
+      <form id="lookup" class="panel" style="display:flex;gap:0.5rem;flex-wrap:wrap">
+        <input id="q" class="input" style="flex:1" placeholder="Paste ticket number / QR payload" />
+        <button class="btn btn-lime" type="submit">Lookup</button>
+      </form>
+      <div id="lookup-out" style="margin-top:0.75rem"></div>
+      <div id="tiles" class="grid-3" style="margin-top:1rem"></div>
+      <div style="display:grid;gap:0.85rem;margin-top:1rem" class="grid-3">
+        <div class="panel"><canvas id="c1" height="180"></canvas></div>
+        <div class="panel"><canvas id="c2" height="180"></canvas></div>
+        <div class="panel"><canvas id="c3" height="180"></canvas></div>
+      </div>
+    </section>
+
+    <section id="p-types" hidden>
+      <div id="types" style="display:grid;gap:0.85rem"></div>
+    </section>
+
+    <section id="p-tickets" hidden>
+      <div id="tickets" style="display:grid;gap:0.65rem"></div>
+    </section>
+
+    <section id="p-users" hidden>
+      <p style="color:#4b5563;font-size:0.9rem">Delete removes user + related MongoDB documents.</p>
+      <div class="table-wrap" style="margin-top:0.75rem">
+        <table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead><tbody id="users"></tbody></table>
+      </div>
+    </section>
+
+    <section id="p-data" hidden>
+      <div id="counts" class="grid-3"></div>
+      <pre id="json" class="panel" style="margin-top:0.85rem;overflow:auto;max-height:420px;background:#0f2922;color:#d4ff4f;font-size:0.75rem"></pre>
+    </section>
+  </main>
+  <nav id="dock" class="dock"></nav>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/cart.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    initNav('admin');
+    if (!Auth.requireAuth() || !Auth.isAdmin()) { document.body.innerHTML = '<p class="shell" style="padding:2rem">Admin only. <a href="/pages/auth.html">Sign in</a></p>'; throw 0; }
+    const flash = (t, ok=true) => { msg.hidden=false; msg.className=`msg ${ok?'ok':'err'}`; msg.textContent=t; };
+    const charts = {};
+    document.querySelectorAll('.tab').forEach((b) => b.onclick = () => {
+      document.querySelectorAll('.tab').forEach((x) => { x.className = 'btn btn-line tab'; });
+      b.className = 'btn btn-ink tab';
+      ['stats','types','tickets','users','data'].forEach((p) => { document.getElementById(`p-${p}`).hidden = b.dataset.p !== p; });
+      if (b.dataset.p === 'data') loadData();
+    });
+
+    async function loadStats() {
+      const { stats } = await API.get('/admin/stats');
+      tiles.innerHTML = `
+        <div class="stat">Revenue<b>£${Number(stats.revenue.total||0).toFixed(2)}</b></div>
+        <div class="stat">Sold<b>${stats.totals.ticketsSold}</b></div>
+        <div class="stat">Remaining<b>${stats.totals.remainingAll}</b></div>`;
+      const labels = stats.soldByType.map((x)=>x._id);
+      if (charts.c1) charts.c1.destroy();
+      charts.c1 = new Chart(c1, { type:'bar', data:{ labels: labels.length?labels:['None'], datasets:[{ label:'Sold', data: stats.soldByType.map(x=>x.count), backgroundColor:'#0f2922' }] }, options:{ plugins:{ legend:{ display:false } } } });
+      if (charts.c2) charts.c2.destroy();
+      const ages = Object.keys(stats.attendeeAgeGroups);
+      charts.c2 = new Chart(c2, { type:'doughnut', data:{ labels:ages, datasets:[{ data:ages.map(k=>stats.attendeeAgeGroups[k]), backgroundColor:['#d4ff4f','#65a30d','#14532d','#0f2922','#a3e635'] }] } });
+      if (charts.c3) charts.c3.destroy();
+      charts.c3 = new Chart(c3, { type:'pie', data:{ labels:['Registered','Guest'], datasets:[{ data:[stats.customers.registered, stats.customers.guests], backgroundColor:['#0f766e','#d4ff4f'] }] } });
+    }
+
+    async function loadTypes() {
+      const { ticketTypes } = await API.get('/admin/ticket-types');
+      types.innerHTML = ticketTypes.map((t) => `
+        <form class="panel type" data-id="${t._id}" style="display:grid;gap:0.5rem">
+          <strong>${t.code}</strong>
+          <input class="input" name="name" value="${t.name.replace(/"/g,'&quot;')}" />
+          <input class="input" name="price" type="number" step="0.01" value="${t.price}" />
+          <textarea class="input" name="description" style="min-height:70px">${t.description||''}</textarea>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem">
+            <input class="input" name="totalStock" type="number" value="${t.totalStock}" />
+            <input class="input" name="remainingStock" type="number" value="${t.remainingStock}" />
+          </div>
+          <button class="btn btn-lime" type="submit">Save ${t.code}</button>
+        </form>`).join('');
+      document.querySelectorAll('.type').forEach((form) => {
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(form);
+          try {
+            await API.patch(`/admin/ticket-types/${form.dataset.id}`, {
+              name: fd.get('name'), price: Number(fd.get('price')), description: fd.get('description'),
+              totalStock: Number(fd.get('totalStock')), remainingStock: Number(fd.get('remainingStock')),
+            });
+            flash('Seat type saved'); loadTypes(); loadStats();
+          } catch (err) { flash(err.message, false); }
+        };
+      });
+    }
+
+    async function loadTickets() {
+      const { tickets } = await API.get('/admin/tickets');
+      document.getElementById('tickets').innerHTML = tickets.map((t) => `
+        <article class="panel" style="display:flex;justify-content:space-between;gap:0.75rem;flex-wrap:wrap">
+          <div><code>${t.ticketNumber}</code><div>${t.ticketTypeCode} · ${t.status}</div><div style="color:#6b7280;font-size:0.85rem">${t.user?.email||''}</div></div>
+          ${t.status!=='cancelled'?`<div style="display:flex;gap:0.4rem"><button class="btn btn-line" data-c="${t._id}" type="button">Cancel</button><button class="btn btn-ink" data-a="${t._id}" type="button">→ VIP</button></div>`:''}
+        </article>`).join('') || '<p>No passes yet.</p>';
+      document.querySelectorAll('[data-c]').forEach((b)=>b.onclick=async()=>{ try{ flash((await API.post(`/admin/tickets/${b.dataset.c}/cancel`,{force:true})).message); loadTickets(); loadStats(); }catch(e){flash(e.message,false);} });
+      document.querySelectorAll('[data-a]').forEach((b)=>b.onclick=async()=>{ try{ flash((await API.post(`/admin/tickets/${b.dataset.a}/amend`,{newTicketTypeCode:'VIP'})).message); loadTickets(); loadStats(); }catch(e){flash(e.message,false);} });
+    }
+
+    async function loadUsers() {
+      const me = Auth.getUser();
+      const { users } = await API.get('/admin/users');
+      document.getElementById('users').innerHTML = users.map((u) => `
+        <tr>
+          <td>${u.firstName} ${u.lastName}</td>
+          <td>${u.email}</td>
+          <td>${u.role}${u.isGuest?' · guest':''}</td>
+          <td>${me && me.id===u._id ? '—' : `<button class="btn btn-line" data-d="${u._id}" data-e="${u.email}" type="button">Delete</button>`}</td>
+        </tr>`).join('');
+      document.querySelectorAll('[data-d]').forEach((b)=>b.onclick=async()=>{
+        if(!confirm(`Delete ${b.dataset.e} and related DB data?`)) return;
+        try { flash((await API.delete(`/admin/users/${b.dataset.d}`)).message); loadUsers(); } catch(e){ flash(e.message,false); }
+      });
+    }
+
+    async function loadData() {
+      const data = await API.get('/admin/data');
+      counts.innerHTML = Object.entries(data.counts).map(([k,v]) => `<div class="stat">${k}<b>${v}</b></div>`).join('');
+      json.textContent = JSON.stringify(data.collections, null, 2);
+    }
+
+    document.getElementById('lookup').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const { ticket } = await API.get(`/admin/tickets/lookup?q=${encodeURIComponent(document.getElementById('q').value.trim())}`);
+        document.getElementById('lookup-out').innerHTML = `<div class="panel"><strong>${ticket.ticketNumber}</strong> · ${ticket.ticketTypeCode} · ${ticket.status}<div style="color:#6b7280">${ticket.user?.email||''}</div></div>`;
+      } catch (err) {
+        document.getElementById('lookup-out').innerHTML = `<p class="msg err">${err.message}</p>`;
+      }
+    };
+
+    Promise.all([loadStats(), loadTypes(), loadTickets(), loadUsers()]).catch((e)=>flash(e.message,false));
+  </script>
+</body>
+</html>

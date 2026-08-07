@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Sign in — ETS</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="topbar"></div>
+  <main class="shell" style="padding:1.5rem 0 2rem;max-width:480px">
+    <p class="kicker" style="color:#4d7c0f">Account</p>
+    <h1 class="display" style="margin:0.35rem 0">Sign in to ETS</h1>
+    <p style="color:#4b5563">Registered accounts unlock discounts. Guests only need an email.</p>
+
+    <div class="tabs" style="margin:1.25rem 0">
+      <button type="button" data-tab="login" class="on">Login</button>
+      <button type="button" data-tab="register">Register</button>
+      <button type="button" data-tab="guest">Guest</button>
+    </div>
+    <p id="msg" class="msg" hidden></p>
+
+    <form id="login-form" style="display:grid;gap:0.65rem">
+      <input class="input" name="email" type="email" placeholder="Email" required />
+      <input class="input" name="password" type="password" placeholder="Password" required minlength="6" />
+      <button class="btn btn-lime" type="submit">Login</button>
+      <a class="btn btn-line" href="/pages/forgot-password.html">Forgot password?</a>
+    </form>
+
+    <form id="register-form" style="display:none;grid;gap:0.65rem">
+      <div style="display:grid;gap:0.65rem;grid-template-columns:1fr 1fr">
+        <input class="input" name="firstName" placeholder="First name" required />
+        <input class="input" name="lastName" placeholder="Last name" required />
+      </div>
+      <input class="input" name="email" type="email" placeholder="Email" required />
+      <input class="input" name="password" type="password" placeholder="Password (min 6)" required minlength="6" />
+      <input class="input" name="phone" type="tel" placeholder="Phone (optional)" />
+      <button class="btn btn-lime" type="submit">Create account</button>
+    </form>
+
+    <form id="guest-form" style="display:none;grid;gap:0.65rem">
+      <p class="msg info">Guest checkout: email required, phone optional. No refunds.</p>
+      <input class="input" name="email" type="email" placeholder="Email" required />
+      <input class="input" name="phone" type="tel" placeholder="Phone (optional)" />
+      <button class="btn btn-ink" type="submit">Continue as guest</button>
+    </form>
+  </main>
+  <nav id="dock" class="dock"></nav>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/cart.js"></script>
+  <script src="/js/content.js"></script>
+  <script src="/js/nav.js"></script>
+  <script>
+    initNav('auth'); loadSiteContent();
+    const next = new URLSearchParams(location.search).get('next') || '/pages/tickets.html';
+    const show = (t, ok) => { const el = document.getElementById('msg'); el.hidden = false; el.className = `msg ${ok ? 'ok' : 'err'}`; el.textContent = t; };
+
+    document.querySelectorAll('.tabs button').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tabs button').forEach((b) => b.classList.remove('on'));
+        btn.classList.add('on');
+        ['login', 'register', 'guest'].forEach((t) => {
+          const f = document.getElementById(`${t}-form`);
+          f.style.display = btn.dataset.tab === t ? 'grid' : 'none';
+        });
+      };
+    });
+
+    document.getElementById('login-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target));
+      try {
+        const data = await API.post('/auth/login', body);
+        Auth.setSession(data.token, data.user);
+        location.href = next;
+      } catch (err) {
+        show(err.message, false);
+      }
+    };
+
+    document.getElementById('register-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target));
+      try {
+        const data = await API.post('/auth/register', body);
+        Auth.setSession(data.token, data.user);
+        location.href = next;
+      } catch (err) { show(err.message, false); }
+    };
+
+    document.getElementById('guest-form').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const data = await API.post('/auth/guest', Object.fromEntries(new FormData(e.target)));
+        Auth.setSession(data.token, data.user);
+        location.href = next;
+      } catch (err) { show(err.message, false); }
+    };
+  </script>
+</body>
+</html>
