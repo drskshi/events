@@ -22,9 +22,8 @@ function buildVerificationPayload() {
 }
 
 /**
- * Login gate: registered (non-guest) users can log in with password.
- * Email OTP verification is disabled for a faster sign-up flow.
- * Guests cannot use the password login path.
+ * Login gate: registered (non-guest) users must have emailVerified === true.
+ * Guests skip verification (they buy with email only).
  */
 function canLogin(user) {
   if (!user) {
@@ -35,6 +34,13 @@ function canLogin(user) {
       allowed: false,
       code: 'GUEST',
       message: 'Guest accounts cannot log in with a password. Continue as guest or register.',
+    };
+  }
+  if (!user.emailVerified) {
+    return {
+      allowed: false,
+      code: 'UNVERIFIED',
+      message: 'Please verify your email before logging in. Check your inbox for the OTP/link, or resend verification.',
     };
   }
   return { allowed: true, code: 'OK', message: null };

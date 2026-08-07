@@ -11,13 +11,14 @@ const {
 } = require('../backend/utils/verification');
 
 describe('Email verification gate on login', () => {
-  test('allows registered user without email OTP verification', () => {
+  test('blocks unverified registered user', () => {
     const gate = canLogin({
       isGuest: false,
       emailVerified: false,
     });
-    expect(gate.allowed).toBe(true);
-    expect(gate.code).toBe('OK');
+    expect(gate.allowed).toBe(false);
+    expect(gate.code).toBe('UNVERIFIED');
+    expect(gate.message).toMatch(/verify your email/i);
   });
 
   test('allows verified registered user', () => {

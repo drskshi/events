@@ -11,7 +11,7 @@
   <main class="shell" style="padding:1.5rem 0 2rem;max-width:480px">
     <p class="kicker" style="color:#4d7c0f">Account</p>
     <h1 class="display" style="margin:0.35rem 0">Sign in to ETS</h1>
-    <p style="color:#4b5563">Registered accounts unlock discounts. Guests only need an email.</p>
+    <p style="color:#4b5563">Verified accounts unlock discounts. Guests only need an email.</p>
 
     <div class="tabs" style="margin:1.25rem 0">
       <button type="button" data-tab="login" class="on">Login</button>
@@ -19,6 +19,14 @@
       <button type="button" data-tab="guest">Guest</button>
     </div>
     <p id="msg" class="msg" hidden></p>
+    <div id="email-preview" hidden></div>
+    <div id="unverified" class="panel" style="margin-bottom:1rem;display:none">
+      <strong data-content="auth.unverifiedLogin">Verify your email first.</strong>
+      <div style="display:flex;gap:0.5rem;margin-top:0.75rem;flex-wrap:wrap">
+        <button id="resend" class="btn btn-ink" type="button" data-content="auth.resendLabel">Send code again</button>
+        <a id="goto-verify" class="btn btn-line" href="/pages/verify.html">Enter code</a>
+      </div>
+    </div>
 
     <form id="login-form" style="display:grid;gap:0.65rem">
       <input class="input" name="email" type="email" placeholder="Email" required />
@@ -51,10 +59,12 @@
   <script src="/js/auth.js"></script>
   <script src="/js/cart.js"></script>
   <script src="/js/content.js"></script>
+  <script src="/js/emailPreview.js"></script>
   <script src="/js/nav.js"></script>
   <script>
     initNav('auth'); loadSiteContent();
     const next = new URLSearchParams(location.search).get('next') || '/pages/tickets.html';
+    let pendingEmail = '';
     const show = (t, ok) => { const el = document.getElementById('msg'); el.hidden = false; el.className = `msg ${ok ? 'ok' : 'err'}`; el.textContent = t; };
 
     document.querySelectorAll('.tabs button').forEach((btn) => {
@@ -77,6 +87,11 @@
         location.href = next;
       } catch (err) {
         show(err.message, false);
+        if (err.data?.requiresVerification) {
+          pendingEmail = body.email;
+          document.getElementById('unverified').style.display = 'block';
+          document.getElementById('goto-verify').href = `/pages/verify.html?email=${encodeURIComponent(body.email)}`;
+        }
       }
     };
 
@@ -85,8 +100,11 @@
       const body = Object.fromEntries(new FormData(e.target));
       try {
         const data = await API.post('/auth/register', body);
-        Auth.setSession(data.token, data.user);
-        location.href = next;
+        show(data.message, true);
+        showEmailPreview('email-preview', data);
+        if (data.demoOtp) sessionStorage.setItem('ets_otp', data.demoOtp);
+        if (data.emailPreviewUrl) sessionStorage.setItem('ets_preview', data.emailPreviewUrl);
+        setTimeout(() => { location.href = `/pages/verify.html?email=${encodeURIComponent(body.email)}`; }, 1800);
       } catch (err) { show(err.message, false); }
     };
 
@@ -97,6 +115,13 @@
         Auth.setSession(data.token, data.user);
         location.href = next;
       } catch (err) { show(err.message, false); }
+    };
+
+    document.getElementById('resend').onclick = async () => {
+      const email = pendingEmail || document.querySelector('#login-form [name=email]').value;
+      const data = await API.post('/auth/resend-verification', { email });
+      show(data.message, true);
+      showEmailPreview('email-preview', data);
     };
   </script>
 </body>

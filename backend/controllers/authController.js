@@ -1,7 +1,7 @@
 const User = require('../models/User');
 const { signToken } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
-const { sendPasswordResetEmail } = require('../utils/email');
+const { sendVerificationEmail, sendPasswordResetEmail } = require('../utils/email');
 const { deleteUserAndRelatedData } = require('../utils/deleteUser');
 const {
   buildVerificationPayload,
@@ -12,10 +12,26 @@ const {
   isResetTokenValid,
 } = require('../utils/verification');
 
+async function issueVerification(user) {
+  const { otp, token, expires } = buildVerificationPayload();
+  user.verificationOtp = otp;
+  user.verificationToken = token;
+  user.verificationExpires = expires;
+  user.emailVerified = false;
+  await user.save();
+  const mail = await sendVerificationEmail({
+    to: user.email,
+    firstName: user.firstName,
+    otp,
+    token,
+  });
+  return { otp, token, mail };
+}
+
 /**
  * POST /api/auth/register
  * Body: firstName, lastName, email, password, phone? (DOB optional)
- * Auto-verifies and logs in immediately (no OTP email).
+ * Does NOT auto-login — user must verify email first.
  */
 const register = asyncHandler(async (req, res) => {
   const { email, password, firstName, lastName, dateOfBirth, phone } = req.body;
@@ -50,14 +66,9 @@ const register = asyncHandler(async (req, res) => {
     exists.phone = phone || '';
     exists.isGuest = false;
     exists.role = 'customer';
-    exists.emailVerified = true;
-    exists.verificationOtp = null;
-    exists.verificationToken = null;
-    exists.verificationExpires = null;
     user = exists;
-    await user.save();
   } else {
-    user = await User.create({
+    user = new User({
       email: normalised,
       passwordHash,
       firstName,
@@ -66,23 +77,26 @@ const register = asyncHandler(async (req, res) => {
       phone: phone || '',
       role: 'customer',
       isGuest: false,
-      emailVerified: true,
+      emailVerified: false,
     });
   }
 
-  const token = signToken(user);
+  const issued = await issueVerification(user);
+
   res.status(201).json({
     success: true,
-    message: 'Account created. You are now signed in.',
+    message: 'Account created. Please verify your email with the OTP we sent before logging in.',
     email: user.email,
-    requiresVerification: false,
-    token,
-    user: user.toSafeJSON(),
+    requiresVerification: true,
+    emailPreviewUrl: issued.mail?.previewUrl || null,
+    emailMode: issued.mail?.mode || null,
+    // Shown only when Ethereal is used so you can verify without SMTP
+    demoOtp: issued.mail?.mode === 'ethereal' ? issued.otp : undefined,
   });
 });
 
 /**
- * POST /api/auth/login
+ * POST /api/auth/login — blocked until emailVerified
  */
 const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
@@ -209,7 +223,6 @@ const verifyEmail = asyncHandler(async (req, res) => {
 
 /**
  * POST /api/auth/resend-verification — { email }
- * Kept for compatibility; email OTP verification is disabled.
  */
 const resendVerification = asyncHandler(async (req, res) => {
   const { email } = req.body;
@@ -217,10 +230,21 @@ const resendVerification = asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, message: 'Email is required.' });
   }
 
+  const user = await User.findOne({ email: email.toLowerCase().trim() });
+  let emailPreviewUrl = null;
+  let demoOtp;
+  // Always return generic success to avoid email enumeration — but if found & unverified, send
+  if (user && !user.isGuest && !user.emailVerified) {
+    const issued = await issueVerification(user);
+    emailPreviewUrl = issued.mail?.previewUrl || null;
+    if (issued.mail?.mode === 'ethereal') demoOtp = issued.otp;
+  }
+
   res.json({
     success: true,
-    message: 'Email verification is not required. You can log in with your password.',
-    emailPreviewUrl: null,
+    message: 'If that email is registered and unverified, a new verification code has been sent.',
+    emailPreviewUrl,
+    demoOtp,
   });
 });
 
